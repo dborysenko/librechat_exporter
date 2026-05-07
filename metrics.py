@@ -36,7 +36,13 @@ class LibreChatMetricsCollector(Collector):
             mongodb_uri: MongoDB connection URI
             cache_ttl: Cache time-to-live in seconds (default: 60)
         """
-        self.client = MongoClient(mongodb_uri)
+        # socketTimeoutMS caps how long a single MongoDB operation (query,
+        # aggregation) can run before the client raises an error.  Without this
+        # the background collection thread can block indefinitely on expensive
+        # queries (e.g. $unwind on large content arrays) and the cache is never
+        # refreshed.  Default: 5 minutes, configurable via MONGODB_SOCKET_TIMEOUT_MS.
+        socket_timeout_ms = int(os.getenv("MONGODB_SOCKET_TIMEOUT_MS", str(5 * 60 * 1000)))
+        self.client = MongoClient(mongodb_uri, socketTimeoutMS=socket_timeout_ms)
         self.db = self.client[os.getenv("MONGODB_DATABASE", "LibreChat")]
         self.messages_collection = self.db["messages"]
 
